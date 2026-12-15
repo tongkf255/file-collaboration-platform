@@ -1,0 +1,17 @@
+[Unit]
+Description=File platform M4 maintenance-coordinated backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+WorkingDirectory=/opt/file-platform/maintenance-controller
+Environment=KUBECONFIG=/etc/kubernetes/admin.conf
+Environment=PYTHONPATH=/opt/file-platform/maintenance-controller:/opt/file-platform/maintenance-controller/backend/src
+ExecStart=/opt/file-platform/maintenance-runtime/venv/bin/python -m ops.deploy.scheduled_backup
+TimeoutStartSec=30min
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true

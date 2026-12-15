@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily identity backup with boot catch-up and hourly failure retry
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Shanghai
+OnBootSec=5min
+# Hourly reevaluation retries boot/network failures and avoids a two-day gap
+# when yesterday's completion was a few minutes after today's calendar event.
+OnUnitInactiveSec=1h
+Persistent=true
+AccuracySec=1min
+Unit=file-platform-backup.service
+
+[Install]
+WantedBy=timers.target
+

@@ -1,0 +1,8 @@
+{
+  "Version": "1.1",
+  "Statement": [
+    {"Effect":"Allow","Action":["obs:bucket:ListBucket"],"Resource":["obs:*:*:bucket:example-file-platform-data"],"Condition":{"StringMatch":{"obs:prefix":["m2/objects/*","m3/jobs/*"]}}},
+    {"Effect":"Allow","Action":["obs:object:GetObject"],"Resource":["obs:*:*:object:example-file-platform-data/m2/objects/*","obs:*:*:object:example-file-platform-data/m3/jobs/*"]},
+    {"Effect":"Allow","Action":["obs:object:PutObject"],"Resource":["obs:*:*:object:example-file-platform-data/m3/jobs/*"]}
+  ]
+}

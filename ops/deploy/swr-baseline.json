@@ -1,0 +1,14 @@
+{
+  "verified_date": "2026-10-19",
+  "region": "cn-north-4",
+  "registry": "swr.cn-north-4.myhuaweicloud.com",
+  "organization": "file-platform",
+  "namespace": "file-platform",
+  "image_pull_secret": "swr-pull",
+  "source_schema": "0006_image_jobs",
+  "release_kind": "M3 baseline, not M4 candidate",
+  "images": {
+    "api": "swr.cn-north-4.myhuaweicloud.com/file-platform/api@sha256:85e70b2672c9e0c39279fca20a8a80b5cc6db869bc8064e73cbc5bf647075d31",
+    "web": "swr.cn-north-4.myhuaweicloud.com/file-platform/web@sha256:d4b1fac4c4158ed285850724a3673af184f002cf6574501c9388f89fdcd667dc"
+  }
+}

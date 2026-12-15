@@ -1,0 +1,18 @@
+[Unit]
+Description=File platform identity database backup to OBS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+WorkingDirectory=/opt/file-platform-backup
+Environment=KUBECONFIG=/etc/kubernetes/admin.conf
+EnvironmentFile=/etc/file-platform-backup/release.env
+ExecStart=/opt/file-platform/obs-tools/bin/python /opt/file-platform-backup/backup.py --release ${BACKUP_RELEASE}
+TimeoutStartSec=30min
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+

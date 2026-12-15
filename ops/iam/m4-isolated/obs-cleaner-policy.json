@@ -1,0 +1,33 @@
+{
+  "Version": "1.1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "obs:bucket:ListBucket"
+      ],
+      "Resource": [
+        "obs:*:*:bucket:example-file-platform-m4-test"
+      ],
+      "Condition": {
+        "StringMatch": {
+          "obs:prefix": [
+            "m2/objects/*",
+            "m3/jobs/*"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "obs:object:GetObject",
+        "obs:object:DeleteObject"
+      ],
+      "Resource": [
+        "obs:*:*:object:example-file-platform-m4-test/m2/objects/*",
+        "obs:*:*:object:example-file-platform-m4-test/m3/jobs/*"
+      ]
+    }
+  ]
+}

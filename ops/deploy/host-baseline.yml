@@ -1,0 +1,61 @@
+---
+- name: Audit existing Kubernetes host baseline without reinitializing nodes
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  tasks:
+    - name: Read active swap
+      ansible.builtin.command: swapon --show --noheadings
+      register: swap
+      changed_when: false
+      check_mode: false
+    - name: Read IPv4 forwarding
+      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+      register: forwarding
+      changed_when: false
+      check_mode: false
+    - name: Read runtime and kubelet activity
+      ansible.builtin.command: systemctl is-active containerd kubelet
+      register: services
+      changed_when: false
+      check_mode: false
+    - name: Read runtime and kubelet boot configuration
+      ansible.builtin.command: systemctl is-enabled containerd kubelet
+      register: enabled
+      changed_when: false
+      check_mode: false
+    - name: Read clock synchronization
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: clock
+      changed_when: false
+      check_mode: false
+    - name: Read Kubernetes version
+      ansible.builtin.command: kubelet --version
+      register: kubelet
+      changed_when: false
+      check_mode: false
+    - name: Read runtime version
+      ansible.builtin.command: containerd --version
+      register: runtime
+      changed_when: false
+      check_mode: false
+    - name: Read package holds
+      ansible.builtin.command: apt-mark showhold
+      register: holds
+      changed_when: false
+      check_mode: false
+    - name: Verify reviewed existing baseline
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - swap.stdout | trim == ''
+          - forwarding.stdout | trim == '1'
+          - services.stdout_lines == ['active', 'active']
+          - enabled.stdout_lines == ['enabled', 'enabled']
+          - clock.stdout | trim == 'yes'
+          - kubelet.stdout | trim == 'Kubernetes v1.36.5'
+          - "' 2.2.1 ' in runtime.stdout + ' '"
+          - "['kubeadm', 'kubectl', 'kubelet'] | difference(holds.stdout_lines) | length == 0"
+        fail_msg: Host baseline drift; investigate before any deployment

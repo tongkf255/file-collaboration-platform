@@ -1,0 +1,10 @@
+*
+!requirements.runtime.txt
+!src/
+!src/**
+!migrations/
+!migrations/**
+!alembic.ini
+!Dockerfile
+**/__pycache__/
+**/*.pyc

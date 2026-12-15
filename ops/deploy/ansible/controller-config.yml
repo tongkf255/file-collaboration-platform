@@ -1,0 +1,67 @@
+---
+# Prepare a private four-file set. Active /etc configuration is not replaced.
+- name: Stage a consistent reviewed M4 configuration set
+  hosts: control
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    configuration_root: /var/lib/file-platform-maintenance/prepared-config
+  tasks:
+    - name: Require private reviewed input and verifier
+      ansible.builtin.assert:
+        that:
+          - configuration_root == '/var/lib/file-platform-maintenance/prepared-config' or configuration_root is match('^/root/ansible-check-[a-f0-9]{8}/config$')
+          - configuration_source is defined
+          - controller_python is defined
+          - controller_source is defined
+        quiet: true
+    - name: Validate four private files together before copying
+      ansible.builtin.command:
+        argv: ['{{ controller_python }}', '-m', ops.deploy.config_set, '--directory', '{{ configuration_source }}']
+      environment:
+        PYTHONPATH: '{{ controller_source }}:{{ controller_source }}/backend/src'
+      changed_when: false
+      check_mode: false
+      no_log: true
+    - name: Verify staging path trust
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import pathlib,stat,sys; p=pathlib.Path(sys.argv[1]); [(lambda s: (_ for _ in ()).throw(ValueError('Untrusted ancestor')) if not stat.S_ISDIR(s.st_mode) or s.st_uid != 0 or stat.S_IMODE(s.st_mode) & 0o022 else None)(q.lstat()) for q in [p,*p.parents] if q.exists() or q.is_symlink()]"
+          - '{{ configuration_root }}'
+      changed_when: false
+      check_mode: false
+    - name: Prepare private destination
+      ansible.builtin.file:
+        path: '{{ configuration_root }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Stage the four named configurations
+      ansible.builtin.copy:
+        remote_src: true
+        src: '{{ configuration_source }}/{{ item }}.json'
+        dest: '{{ configuration_root }}/{{ item }}.json'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      loop: [initial, release, opening, schedule]
+      no_log: true
+      diff: false
+    - name: Validate staged set and exact source bytes
+      ansible.builtin.command:
+        argv:
+          - '{{ controller_python }}'
+          - -c
+          - "import sys,json; from pathlib import Path; from ops.deploy.scheduled_backup import private_file; from ops.deploy.config_set import NAMES,validate_set; a,b=map(Path,sys.argv[1:]); data={n:private_file(b/(n+'.json'),limit=262144) for n in NAMES}; assert all(v==private_file(a/(n+'.json'),limit=262144) for n,v in data.items()); validate_set({n:json.loads(v) for n,v in data.items()})"
+          - '{{ configuration_source }}'
+          - '{{ configuration_root }}'
+      environment:
+        PYTHONPATH: '{{ controller_source }}:{{ controller_source }}/backend/src'
+      changed_when: false
+      when: not ansible_check_mode
+      no_log: true

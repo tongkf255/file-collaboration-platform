@@ -1,0 +1,72 @@
+---
+# Material staging only. No service changes, migration, cluster apply or opening.
+- name: Stage a reviewed M4 controller source archive
+  hosts: control
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    stage_root: /var/lib/file-platform-maintenance/staged
+  tasks:
+    - name: Require explicit archive identity
+      ansible.builtin.assert:
+        that:
+          - controller_archive is defined
+          - controller_sha256 is defined
+          - controller_sha256 is match('^[a-f0-9]{64}$')
+          - stage_root == '/var/lib/file-platform-maintenance/staged' or stage_root is match('^/root/ansible-check-[a-f0-9]{8}/staged$')
+        quiet: true
+    - name: Inspect reviewed archive on Ansible controller
+      ansible.builtin.stat:
+        path: '{{ controller_archive }}'
+        checksum_algorithm: sha256
+        follow: false
+      delegate_to: localhost
+      register: source
+    - name: Verify source archive
+      ansible.builtin.assert:
+        that:
+          - source.stat.isreg | default(false)
+          - not (source.stat.islnk | default(false))
+          - source.stat.checksum == controller_sha256
+        quiet: true
+    - name: Verify existing target ancestors are trusted
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import pathlib,stat,sys; p=pathlib.Path(sys.argv[1]); [(lambda s: (_ for _ in ()).throw(ValueError('Untrusted ancestor')) if not stat.S_ISDIR(s.st_mode) or s.st_uid != 0 or stat.S_IMODE(s.st_mode) & 0o022 else None)(q.lstat()) for q in [p,*p.parents] if q.exists() or q.is_symlink()]"
+          - '{{ stage_root }}'
+      changed_when: false
+      check_mode: false
+    - name: Create private staging directory
+      ansible.builtin.file:
+        path: '{{ stage_root }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Copy archive under its content identity
+      ansible.builtin.copy:
+        src: '{{ controller_archive }}'
+        dest: '{{ stage_root }}/{{ controller_sha256 }}.tar.gz'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+    - name: Inspect staged bytes
+      ansible.builtin.stat:
+        path: '{{ stage_root }}/{{ controller_sha256 }}.tar.gz'
+        checksum_algorithm: sha256
+        follow: false
+      register: staged
+    - name: Verify staged identity without trusting an existing filename
+      ansible.builtin.assert:
+        that:
+          - staged.stat.isreg | default(false)
+          - not (staged.stat.islnk | default(false))
+          - staged.stat.checksum == controller_sha256
+          - staged.stat.uid == 0
+          - staged.stat.mode == '0600'
+        quiet: true
+      when: not ansible_check_mode or staged.stat.exists

@@ -1,0 +1,57 @@
+---
+- name: Prepare a dedicated pinned M4 Python runtime
+  hosts: control
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    runtime_root: /opt/file-platform/maintenance-runtime
+  tasks:
+    - name: Restrict runtime target
+      ansible.builtin.assert:
+        that:
+          - runtime_root == '/opt/file-platform/maintenance-runtime' or runtime_root is match('^/root/ansible-check-[a-f0-9]{8}/runtime$')
+        quiet: true
+    - name: Check trusted ancestors
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import pathlib,stat,sys; p=pathlib.Path(sys.argv[1]); [(lambda s: (_ for _ in ()).throw(ValueError('Untrusted ancestor')) if not stat.S_ISDIR(s.st_mode) or s.st_uid != 0 or stat.S_IMODE(s.st_mode) & 0o022 else None)(q.lstat()) for q in [p,*p.parents] if q.exists() or q.is_symlink()]"
+          - '{{ runtime_root }}'
+      changed_when: false
+      check_mode: false
+    - name: Create private runtime directory
+      ansible.builtin.file:
+        path: '{{ runtime_root }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install reviewed dependency lock
+      ansible.builtin.copy:
+        src: ../controller-requirements.txt
+        dest: '{{ runtime_root }}/requirements.txt'
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Install pinned dependencies into dedicated environment
+      ansible.builtin.pip:
+        requirements: '{{ runtime_root }}/requirements.txt'
+        virtualenv: '{{ runtime_root }}/venv'
+        virtualenv_command: /usr/bin/python3 -m venv
+        extra_args: --timeout 15 --retries 1
+      when: not ansible_check_mode
+    - name: Verify dependency consistency
+      ansible.builtin.command:
+        argv: ['{{ runtime_root }}/venv/bin/python', '-m', pip, check]
+      changed_when: false
+      when: not ansible_check_mode
+    - name: Verify required modules and supported Python
+      ansible.builtin.command:
+        argv:
+          - '{{ runtime_root }}/venv/bin/python'
+          - -c
+          - "import sys,sqlalchemy,pymysql,redis,alembic,argon2,obs,celery,PIL,paramiko,fastapi; assert sys.version_info[:2] == (3,12)"
+      changed_when: false
+      when: not ansible_check_mode

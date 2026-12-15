@@ -1,0 +1,1 @@
+{"extends":"@vben/tsconfig/web-app.json","compilerOptions":{"allowJs":true,"checkJs":false,"paths":{"#/*":["./src/*"]}},"include":["src/main.ts","src/platform/**/*.ts","src/platform/**/*.js","src/platform/**/*.vue"]}
