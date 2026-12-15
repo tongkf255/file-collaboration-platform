@@ -1,29 +1,80 @@
 # 企业文件协作与运维平台
 
-个人云运维实践项目(codex与deepseek harness辅助开发)。系统支持团队文件协作、版本管理、回收站和异步图片处理。
+这是我在华为云上做的一个文件协作项目。用户可以在个人空间和团队空间管理文件、查看历史版本、生成缩略图。我用这套应用练习 Kubernetes 部署、异步任务故障处理和数据库备份恢复。
 
-## 当前进度
+项目还在开发中。由于预算原因，原来的三台 ECS 已停用，云硬盘已被回收，目前没有在线演示。仓库保留了源码、测试和部署脚本。
 
-原华为云三节点环境的云硬盘已被回收(其实是没钱了(T_T))，服务已离线，项目尚未完成。此仓库保存本地源码快照，包括已验收的功能和后续开发中的修改。它不包含云端业务数据、密钥、私有连接配置或原始部署日志，不能直接恢复原环境。
+## 主要功能
 
-- 2026 年 10 月验证过 Worker 中断恢复、消息补发、重复投递去重和 MySQL 隔离恢复。
-- 2026 年 11 月完成 M4 发布，验证过双副本 API、文件上传下载及图片任务。
-- 后续文件动作权限、备份调度和首页调整仍需集成验收。历史部署数据库版本为 0007，源码含 0008 候选迁移。
-- 下一步先核实 OBS 备份和 SWR 镜像可用性，在隔离环境重建集群并验证恢复，再完善监控和运维工作台。
+- **团队协作**：管理团队和成员，按角色和所在空间校验操作权限，记录操作日志。
+- **文件管理**：上传、下载和更新文件，查看并下载历史版本。团队文件删除后可在 7 天内恢复，个人文件删除后不可恢复。
+- **图片处理**：为指定版本的图片生成缩略图或压缩图片，查看处理状态、取消任务、重试失败任务并下载结果。
 
-## 代码结构
+## 技术实现
 
-| 目录 | 内容 |
-| --- | --- |
-| backend | FastAPI、MySQL 迁移、Celery 任务与测试 |
-| frontend-vben | Vue Vben Admin 前端及业务页面，保留上游许可证 |
-| frontend | 前端验证脚本与测试 |
-| ops/deploy | Kubernetes 发布、维护协调与检查工具 |
-| ops/backup | 数据库备份与恢复校验 |
-| ops/iam | 服务身份和权限配置 |
+前端基于 Vue 3、Vben Admin 和 Ant Design Vue，后端使用 Python 3.12 和 FastAPI。文件内容保存在华为云 OBS，MySQL 保存文件版本、权限和任务状态。
 
-## 重建前检查
+图片处理通过 Celery 和 Redis 异步执行。提交任务时会记录输入文件的版本，所以即使用户随后更新了原图，已经排队的任务仍会处理提交时选定的版本。
 
-从 backend/.env.example 查看配置要求。部署脚本中保留了原环境的区域、命名空间及历史镜像标识。重建时请先核对目标环境、重新配置凭据、检查备份完整性并在隔离数据库中验证恢复。请勿直接对已有业务库运行初始化或迁移脚本。
+```mermaid
+flowchart LR
+    Web[Vue] --> API[FastAPI]
+    API -->|文件读写| OBS[(OBS)]
+    API -->|元数据与任务| DB[(MySQL)]
+    DB -->|待投递任务| D[Dispatcher]
+    D --> Q[(Redis)]
+    Q --> W[Celery Worker]
+    W -->|读原图、写结果| OBS
+    W -->|更新任务状态| DB
+```
 
-快照中 OBS 桶名和前端存储密钥使用示例值，部署前请按自己的环境替换。
+原集群由 1 个控制节点和 2 个计算节点组成，使用华为云 SWR 管理镜像。API 运行两个副本，控制面、MySQL 和 Redis 仍存在单点故障风险。
+
+## 本地开发
+
+当前前端在 [frontend-vben/apps/web-antd](frontend-vben/apps/web-antd)，业务代码集中在 [src/platform](frontend-vben/apps/web-antd/src/platform)。仓库里的 `frontend` 目录保留了早期界面和测试工具。
+
+### 运行前端测试
+
+使用 Node.js 24，在仓库根目录执行。下面这组测试只依赖 Node.js 内置模块，无需启动后端。
+
+```sh
+node --test frontend/tests-vben/business.test.mjs frontend/tests-vben/files.test.mjs frontend/tests-vben/session.test.mjs
+```
+
+测试覆盖会话切换、权限加载、上传和下载等逻辑。例如，文件下载过程中切换账号，前端会阻止旧账号的下载继续执行。
+
+### 构建前端
+
+需要 Node.js 24.12 或更高的 24.x 版本、pnpm 11.16.0。在仓库根目录执行以下命令。
+
+```sh
+cd frontend-vben
+pnpm install --frozen-lockfile
+pnpm -F @vben/web-antd run build
+```
+
+构建产物在 `frontend-vben/apps/web-antd/dist/`。登录和文件操作需要连接后端，单独打开静态页面无法使用这些功能。
+
+### 后端配置
+
+服务依赖 MySQL、Redis 和 OBS。参考[环境变量示例](backend/.env.example)配置连接信息和密钥文件路径。数据库结构由 [Alembic 迁移脚本](backend/migrations/versions)管理，启动 API 不会自动创建表。
+
+仓库不包含原环境的凭据、业务数据和私有连接配置。重新部署前需要替换示例桶名和前端存储密钥，确认镜像可用，并在隔离环境验证备份。
+
+## 部署与恢复记录
+
+- 2026 年 10 月，在测试环境中验证了 Worker 中断恢复、消息补发和重复投递处理。另在隔离数据库中恢复了 27 张表，校验结果与源表一致。
+- 2026 年 11 月，完成双副本 API 发布，验证了文件上传、下载和图片处理。当时部署的数据库版本为 `0007`。
+
+详细记录见 [图片任务故障恢复](docs/recovery.md)。部署和运维相关代码见 [发布流程](ops/deploy/RELEASE.md)、[数据库备份与恢复](ops/backup) 和 [服务账号权限](ops/iam)。
+
+## 后续计划
+
+- 核实 OBS 备份和 SWR 镜像是否仍可用，重建测试环境。
+- 验证文件操作权限迁移 `0008`、备份调度和首页改动。这些修改已在仓库中，尚未完成集成验收。
+- 完成运维工作台，增加服务监控、告警和备份记录查询。
+
+## 致谢
+
+前端使用 [Vue Vben Admin](https://github.com/vbenjs/vue-vben-admin)，保留了[上游许可证](frontend-vben/LICENSE)。开发过程中使用了 Codex 和 DeepSeek Harness 辅助。
